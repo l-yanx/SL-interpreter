@@ -1,0 +1,79 @@
+# Python cache and build artifacts
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+build/
+dist/
+*.egg-info/
+
+# Virtual environments and local dependency state
+.venv/
+venv/
+env/
+ENV/
+.conda/
+
+# Local editor, OS, and agent state
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+.claude/
+.codex/
+.agents/
+
+# Secrets and local configuration
+.env
+.env.*
+!.env.example
+*.local
+*.secret
+*.key
+*.pem
+kaggle.json
+.kaggle/
+
+# Raw datasets and generated data products
+data/asl-signs/
+data/selected-signs/
+data/**/processed/
+data/**/tables/
+data/**/figures/
+data/**/logs/
+
+# Model checkpoints, embeddings, and experiment outputs
+**/checkpoints/
+**/posthoc_checkpoints/
+**/embeddings/
+**/posthoc_embeddings/
+**/logs/
+**/posthoc_logs/
+**/results/
+**/figures/
+
+# Large ML/data files
+*.pth
+*.pt
+*.ckpt
+*.onnx
+*.npz
+*.npy
+*.parquet
+*.feather
+*.h5
+*.hdf5
+
+# Runtime and temporary files
+*.log
+*.tmp
+*.temp
+tmp/
+temp/
+
+# Jupyter
+.ipynb_checkpoints/

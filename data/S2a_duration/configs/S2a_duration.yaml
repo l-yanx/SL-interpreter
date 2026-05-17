@@ -1,0 +1,55 @@
+# S2a_duration: Temporal preprocessing configuration
+
+# I/O paths
+input:
+  data_dir: "./data/selected-signs"
+  train_csv: "./data/selected-signs/train.csv"
+  landmark_dir: "./data/selected-signs/train_landmark_files"
+
+output:
+  root: "./data/S2a_duration"
+  processed_dir: "./data/S2a_duration/processed/selected_signs_T64"
+  tables_dir: "./data/S2a_duration/tables"
+  figures_dir: "./data/S2a_duration/figures"
+  reports_dir: "./data/S2a_duration/reports"
+  logs_dir: "./data/S2a_duration/logs"
+
+# Sequence parameters
+sequence:
+  target_len: 64
+  num_landmarks: 124
+  num_coords: 3
+
+# Empty frame detection
+empty_frame:
+  threshold: 0.2
+  hand_empty_threshold: 0.2
+
+# Interpolation
+interpolation:
+  max_interp_gap: 5
+
+# Motion energy
+motion_energy:
+  threshold_ratio: 0.15
+  margin: 3
+
+# Quality thresholds
+quality:
+  min_hand_valid_ratio: 0.3
+  min_hand_valid_ratio_severe: 0.1
+
+# Landmark indices for motion energy computation
+# Using wrists, hand centers, and elbows
+motion_keypoints:
+  left_hand: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20]
+  right_hand: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20]
+  pose: [11, 12, 13, 14, 15, 16]
+
+# Visualization
+visualization:
+  pca_n_components: 50
+  tsne_perplexity: 30
+  tsne_n_iter: 1000
+  max_samples_for_tsne: 5000
+  random_seed: 42
