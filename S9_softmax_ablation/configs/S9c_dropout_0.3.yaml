@@ -1,0 +1,7 @@
+# S9c - Medium dropout for Top-1 train-val gap
+experiment_name: S9c_dropout_0.3
+lambda_signer_loss: 0.1
+dropout: 0.3
+label_smoothing: 0.0
+classifier_type: ordinary_softmax
+weight_decay: 1.0e-4

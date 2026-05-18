@@ -1,0 +1,7 @@
+# S9i - Combined medium dropout + light label smoothing (key combo experiment)
+experiment_name: S9i_dropout_0.3_label_smoothing_0.05
+lambda_signer_loss: 0.1
+dropout: 0.3
+label_smoothing: 0.05
+classifier_type: ordinary_softmax
+weight_decay: 1.0e-4

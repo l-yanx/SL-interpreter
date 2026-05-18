@@ -1,0 +1,121 @@
+# S9 Softmax Ablation Matrix
+# All 11 experiments: 1 control retrain + 10 ablations
+
+experiments:
+  S9_control_s5_retrain:
+    lambda_signer_loss: 0.1
+    dropout: 0.2
+    label_smoothing: 0.0
+    classifier_type: ordinary_softmax
+    weight_decay: 1.0e-4
+
+  S9a_lambda_0.05:
+    lambda_signer_loss: 0.05
+    dropout: 0.2
+    label_smoothing: 0.0
+    classifier_type: ordinary_softmax
+    weight_decay: 1.0e-4
+
+  S9b_lambda_0.2:
+    lambda_signer_loss: 0.2
+    dropout: 0.2
+    label_smoothing: 0.0
+    classifier_type: ordinary_softmax
+    weight_decay: 1.0e-4
+
+  S9c_dropout_0.3:
+    lambda_signer_loss: 0.1
+    dropout: 0.3
+    label_smoothing: 0.0
+    classifier_type: ordinary_softmax
+    weight_decay: 1.0e-4
+
+  S9d_dropout_0.4:
+    lambda_signer_loss: 0.1
+    dropout: 0.4
+    label_smoothing: 0.0
+    classifier_type: ordinary_softmax
+    weight_decay: 1.0e-4
+
+  S9e_label_smoothing_0.05:
+    lambda_signer_loss: 0.1
+    dropout: 0.2
+    label_smoothing: 0.05
+    classifier_type: ordinary_softmax
+    weight_decay: 1.0e-4
+
+  S9f_label_smoothing_0.1:
+    lambda_signer_loss: 0.1
+    dropout: 0.2
+    label_smoothing: 0.10
+    classifier_type: ordinary_softmax
+    weight_decay: 1.0e-4
+
+  S9g_norm_softmax:
+    lambda_signer_loss: 0.1
+    dropout: 0.2
+    label_smoothing: 0.0
+    classifier_type: normalized_softmax
+    normalized_softmax_scale: 30.0
+    weight_decay: 1.0e-4
+
+  S9h_norm_softmax_label_smoothing_0.05:
+    lambda_signer_loss: 0.1
+    dropout: 0.2
+    label_smoothing: 0.05
+    classifier_type: normalized_softmax
+    normalized_softmax_scale: 30.0
+    weight_decay: 1.0e-4
+
+  S9i_dropout_0.3_label_smoothing_0.05:
+    lambda_signer_loss: 0.1
+    dropout: 0.3
+    label_smoothing: 0.05
+    classifier_type: ordinary_softmax
+    weight_decay: 1.0e-4
+
+  S9j_weight_decay_5e-4:
+    lambda_signer_loss: 0.1
+    dropout: 0.2
+    label_smoothing: 0.0
+    classifier_type: ordinary_softmax
+    weight_decay: 5.0e-4
+
+# Shared training settings
+training:
+  seed: 42
+  optimizer: AdamW
+  learning_rate: 5.0e-4
+  batch_size: 64
+  max_epochs: 50
+  early_stopping: true
+  early_stopping_metric: val_top1_accuracy
+  early_stopping_mode: max
+  early_stopping_patience: 10
+  scheduler: None
+  lambda_grl: 1.0
+  num_workers: 4
+  mixed_precision: false
+  gradient_clip_norm: 1.0
+
+# Data
+data:
+  npz_base_dir: "data/S2b_normalization/processed/selected_signs_T64_norm_shoulder/sequences"
+  train_csv: "S3_train/splits/train.csv"
+  val_csv: "S3_train/splits/val.csv"
+  test_csv: "S3_train/splits/test.csv"
+
+# Model (shared backbone)
+model:
+  input_dim: 372
+  cnn_channels: [128, 256, 256]
+  kernel_size: 5
+  transformer_hidden_dim: 256
+  transformer_heads: 4
+  transformer_layers: 2
+  transformer_ffn_dim: 512
+  channel_attention_reduction: 4
+
+# Output
+output:
+  root_dir: "S9_softmax_ablation"

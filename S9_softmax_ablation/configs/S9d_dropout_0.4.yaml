@@ -1,0 +1,7 @@
+# S9d - Stronger dropout to test underfitting vs overfitting reduction
+experiment_name: S9d_dropout_0.4
+lambda_signer_loss: 0.1
+dropout: 0.4
+label_smoothing: 0.0
+classifier_type: ordinary_softmax
+weight_decay: 1.0e-4
