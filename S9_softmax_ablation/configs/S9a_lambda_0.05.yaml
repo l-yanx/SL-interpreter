@@ -1,7 +1,0 @@
-# S9a - Weaker signer adversarial regularization
-experiment_name: S9a_lambda_0.05
-lambda_signer_loss: 0.05
-dropout: 0.2
-label_smoothing: 0.0
-classifier_type: ordinary_softmax
-weight_decay: 1.0e-4

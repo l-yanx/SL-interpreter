@@ -1,7 +1,0 @@
-# S9j - Stronger weight decay for parameter regularization
-experiment_name: S9j_weight_decay_5e-4
-lambda_signer_loss: 0.1
-dropout: 0.2
-label_smoothing: 0.0
-classifier_type: ordinary_softmax
-weight_decay: 5.0e-4

@@ -1,7 +1,0 @@
-# S9b - Stronger signer adversarial regularization
-experiment_name: S9b_lambda_0.2
-lambda_signer_loss: 0.2
-dropout: 0.2
-label_smoothing: 0.0
-classifier_type: ordinary_softmax
-weight_decay: 1.0e-4

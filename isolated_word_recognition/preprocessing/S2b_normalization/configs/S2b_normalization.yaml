@@ -1,0 +1,53 @@
+# S2b_normalization: Geometry / Spatial Normalization configuration
+
+# I/O paths
+input:
+  s2a_processed_dir: "./data/S2a_duration/processed/selected_signs_T64"
+  s2a_train_csv: "./data/S2a_duration/processed/selected_signs_T64/train.csv"
+
+output:
+  root: "./data/S2b_normalization"
+  processed_dir: "./data/S2b_normalization/processed/selected_signs_T64_norm_shoulder"
+  tables_dir: "./data/S2b_normalization/tables"
+  figures_dir: "./data/S2b_normalization/figures"
+  reports_dir: "./data/S2b_normalization/reports"
+  logs_dir: "./data/S2b_normalization/logs"
+
+# Sequence parameters
+sequence:
+  target_len: 64
+  num_landmarks: 124
+  num_coords: 3
+
+# Canonical 124-point indices
+landmark_indices:
+  left_shoulder: 42
+  right_shoulder: 43
+  left_elbow: 44
+  right_elbow: 45
+  left_wrist: 46
+  right_wrist: 47
+
+# Shoulder anchor normalization
+shoulder_anchor:
+  mad_threshold: 3.5
+  eps: 1.0e-6
+  min_kept_frames: 3
+
+# Visualization
+visualization:
+  pca_n_components: 50
+  tsne_perplexity: 30
+  tsne_n_iter: 1000
+  max_samples_for_tsne: 5000
+  random_seed: 42
+
+# Cross-signer trajectory glosses
+trajectory_glosses:
+  - awake
+  - balloon
+  - bee
+  - blow
+  - brother
+  - brown
+  - bye

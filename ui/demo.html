@@ -38,10 +38,11 @@
     .eyebrow { margin: 0 0 14px; color: var(--accent); font: 700 12px/1 var(--font-mono); letter-spacing: 0.08em; text-transform: uppercase; }
     h1 { margin: 0; font-size: clamp(36px, 5vw, 58px); line-height: 1.06; letter-spacing: -0.02em; }
     .lead { margin: 18px 0 0; max-width: 760px; color: var(--muted); font-size: 18px; }
-    .status-pill { min-height: 34px; display: inline-flex; align-items: center; gap: 8px; border-radius: 999px; padding: 0 12px; background: var(--accent-soft); color: var(--accent); font: 700 12px/1 var(--font-mono); }
-    .dot { width: 8px; height: 8px; border-radius: 999px; background: var(--accent); }
+    .status-pill { min-height: 34px; display: inline-flex; align-items: center; gap: 8px; border-radius: 999px; padding: 0 12px; background: color-mix(in oklch, var(--success), white 84%); color: var(--success); font: 700 12px/1 var(--font-mono); }
+    .status-pill.status-error { background: color-mix(in oklch, var(--danger), white 84%); color: var(--danger); }
+    .dot { width: 8px; height: 8px; border-radius: 999px; background: currentColor; }
     .workspace { padding: 22px 0 72px; }
-    .app-grid { display: grid; grid-template-columns: minmax(320px, 0.86fr) minmax(0, 1.14fr); gap: 18px; align-items: start; }
+    .app-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; align-items: stretch; }
     .panel { background: var(--surface); border: 1px solid var(--border); border-radius: 14px; overflow: hidden; }
     .panel-head { min-height: 58px; display: flex; align-items: center; justify-content: space-between; gap: 14px; padding: 0 18px; border-bottom: 1px solid var(--border); }
     .panel-head h2 { margin: 0; font-size: 16px; }
@@ -132,7 +133,7 @@
       background: var(--bg);
     }
     .label { color: var(--muted); font: 700 12px/1 var(--font-mono); text-transform: uppercase; letter-spacing: 0.07em; }
-    .prediction { margin: 16px 0 8px; font-size: clamp(40px, 6vw, 70px); line-height: 1; letter-spacing: -0.02em; }
+    .prediction { margin: 16px 0 8px; font-size: clamp(34px, 5vw, 58px); line-height: 1; letter-spacing: -0.02em; }
     .sub { color: var(--muted); margin: 0; }
     .gauge {
       border: 1px solid var(--border);
@@ -210,7 +211,7 @@
           <h1>上传一段手语样本，查看识别结果。</h1>
           <p class="lead">当前前端用模拟推理状态演示交互闭环。接入真实后端后，结果区可直接替换为模型返回的词条、置信度和候选列表。</p>
         </div>
-        <div class="status-pill"><i class="dot"></i><span id="systemStatus">ready</span></div>
+        <div class="status-pill" id="statusPill"><i class="dot"></i><span id="systemStatus">ready</span></div>
       </div>
     </header>
 
@@ -317,6 +318,7 @@
     const sampleButton = document.getElementById('sampleButton');
     const clearFile = document.getElementById('clearFile');
     const cameraButton = document.getElementById('cameraButton');
+    const statusPill = document.getElementById('statusPill');
     const systemStatus = document.getElementById('systemStatus');
     const prediction = document.getElementById('prediction');
     const resultSub = document.getElementById('resultSub');
@@ -334,6 +336,11 @@
     let latestResult = '';
     let selectedFile = null;
 
+    function setSystemStatus(status) {
+      systemStatus.textContent = status;
+      statusPill.classList.toggle('status-error', status === 'error');
+    }
+
     function setMode(mode) {
       activeMode = mode;
       const isUpload = mode === 'upload';
@@ -341,7 +348,7 @@
       cameraTab.setAttribute('aria-selected', String(!isUpload));
       uploadPane.style.display = isUpload ? 'block' : 'none';
       cameraPane.style.display = isUpload ? 'none' : 'block';
-      systemStatus.textContent = isUpload ? 'ready' : 'camera standby';
+      setSystemStatus(isUpload ? 'ready' : 'camera standby');
     }
 
     function setFile(file) {
@@ -351,7 +358,7 @@
       fileDetail.textContent = `${Math.max(1, Math.round(file.size / 1024))} KB · ${file.type || 'unknown type'}`;
       fileMeta.classList.add('active');
       logInput.textContent = `已选择 ${file.name}`;
-      systemStatus.textContent = 'sample loaded';
+      setSystemStatus('sample loaded');
     }
 
     function renderCandidates(items) {
@@ -366,7 +373,7 @@
 
     async function runInference() {
       if (!selectedFile) {
-        systemStatus.textContent = 'sample required';
+        setSystemStatus('sample required');
         resultSub.textContent = activeMode === 'camera'
           ? 'V2 暂不支持实时摄像头流，请先上传一段视频样本。'
           : '请先上传视频文件。';
@@ -374,7 +381,7 @@
       }
 
       runButton.disabled = true;
-      systemStatus.textContent = 'processing';
+      setSystemStatus('processing');
       prediction.textContent = '识别中';
       resultSub.textContent = '正在提取 MediaPipe 骨架点并运行 S5 模型。';
       confidence.textContent = '—';
@@ -404,7 +411,7 @@
         confidence.textContent = `${percent}%`;
         latency.textContent = `latency ${data.latencyMs || '—'}ms`;
         resultSub.textContent = `来自 ${selectedSource} 的真实模型识别结果。`;
-        systemStatus.textContent = 'result ready';
+        setSystemStatus('result ready');
         latestResult = `识别结果：${data.label || '—'}，置信度 ${percent}%`;
 
         renderCandidates((data.candidates || []).map((item) => ({
@@ -416,7 +423,7 @@
         logOutput.textContent = `${data.label || '—'} · confidence ${percent}% · frames ${quality.num_frames_after_preprocess || '—'}`;
       } catch (error) {
         bar.style.width = '0%';
-        systemStatus.textContent = 'error';
+        setSystemStatus('error');
         prediction.textContent = '识别失败';
         confidence.textContent = '—';
         latency.textContent = 'latency —';
@@ -439,7 +446,7 @@
       fileInput.value = '';
       fileMeta.classList.remove('active');
       logInput.textContent = '未选择样本';
-      systemStatus.textContent = 'ready';
+      setSystemStatus('ready');
     });
     sampleButton.addEventListener('click', () => {
       fileInput.click();
@@ -447,7 +454,7 @@
     cameraButton.addEventListener('click', () => {
       selectedFile = null;
       selectedSource = 'camera stream';
-      systemStatus.textContent = 'camera standby';
+      setSystemStatus('camera standby');
       logInput.textContent = 'V2 暂不支持实时摄像头流，请上传短视频样本';
       resultSub.textContent = '摄像头实时识别将在后续版本接入；当前请使用上传文件。';
     });

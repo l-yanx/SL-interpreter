@@ -1,0 +1,13 @@
+{
+  "input_video": "data/test.mp4",
+  "output_video": "data/hello/test_mediapipe_skeleton.mp4",
+  "fps": 20.94342839052188,
+  "width": 2872,
+  "height": 1696,
+  "source_frame_count": 86,
+  "processed_frame_count": 86,
+  "pose_frames": 86,
+  "face_frames": 86,
+  "left_hand_frames": 0,
+  "right_hand_frames": 58
+}

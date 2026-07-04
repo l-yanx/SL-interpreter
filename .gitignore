@@ -43,18 +43,22 @@ data/asl-signs/
 data/selected-signs/
 data/**/processed/
 data/**/tables/
-data/**/figures/
 data/**/logs/
 
 # Model checkpoints, embeddings, and experiment outputs
 **/checkpoints/
+**/runs/
 **/posthoc_checkpoints/
 **/embeddings/
 **/posthoc_embeddings/
 **/logs/
 **/posthoc_logs/
 **/results/
-**/figures/
+
+# Keep analysis visualization images, ignore heavy figure intermediates
+**/figures/**/*.npz
+**/figures/**/*.npy
+**/figures/**/*.csv
 
 # Large ML/data files
 *.pth
@@ -67,6 +71,11 @@ data/**/logs/
 *.feather
 *.h5
 *.hdf5
+
+# Local videos and inference outputs
+*.mp4
+*.webm
+outputs/
 
 # Runtime and temporary files
 *.log

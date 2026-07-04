@@ -1,8 +1,0 @@
-# S9g - Normalized softmax classifier (no margin)
-experiment_name: S9g_norm_softmax
-lambda_signer_loss: 0.1
-dropout: 0.2
-label_smoothing: 0.0
-classifier_type: normalized_softmax
-normalized_softmax_scale: 30.0
-weight_decay: 1.0e-4

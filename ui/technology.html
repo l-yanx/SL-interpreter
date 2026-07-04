@@ -1,0 +1,163 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>技术介绍 | 手语翻译系统</title>
+  <style>
+    :root {
+      --bg: oklch(98% 0.005 250);
+      --surface: oklch(100% 0 0);
+      --fg: oklch(22% 0.02 240);
+      --muted: oklch(50% 0.018 240);
+      --border: oklch(90% 0.008 240);
+      --accent: oklch(56% 0.12 170);
+      --accent-soft: oklch(94% 0.035 170);
+      --secondary: oklch(64% 0.11 235);
+      --success: oklch(58% 0.16 145);
+      --warn: oklch(72% 0.14 78);
+      --font-display: -apple-system, BlinkMacSystemFont, 'Inter', 'Segoe UI', system-ui, sans-serif;
+      --font-body: -apple-system, BlinkMacSystemFont, 'Inter', 'Segoe UI', system-ui, sans-serif;
+      --font-mono: 'JetBrains Mono', 'IBM Plex Mono', ui-monospace, Menlo, monospace;
+      --max: 1180px;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: var(--bg); color: var(--fg); font-family: var(--font-body); line-height: 1.5; }
+    a { color: inherit; text-decoration: none; }
+    .shell { width: min(100% - 48px, var(--max)); margin: 0 auto; }
+    .nav { position: sticky; top: 0; z-index: 10; border-bottom: 1px solid var(--border); background: color-mix(in oklch, var(--bg) 92%, transparent); backdrop-filter: blur(14px); }
+    .nav-inner { min-height: 68px; display: flex; justify-content: space-between; align-items: center; gap: 24px; }
+    .brand { font-weight: 650; }
+    .nav a { min-height: 40px; display: inline-flex; align-items: center; padding: 0 12px; border-radius: 8px; color: var(--muted); font-size: 14px; }
+    .nav a:hover, .nav a.active { color: var(--fg); background: var(--surface); }
+    .hero { padding: clamp(48px, 8vw, 92px) 0 44px; border-bottom: 1px solid var(--border); }
+    .eyebrow { margin: 0 0 16px; color: var(--accent); font: 700 12px/1 var(--font-mono); letter-spacing: 0.08em; text-transform: uppercase; }
+    h1 { max-width: 920px; margin: 0; font-size: clamp(40px, 6vw, 70px); line-height: 1.05; letter-spacing: -0.02em; }
+    .lead { max-width: 760px; margin: 22px 0 0; color: var(--muted); font-size: clamp(17px, 2vw, 20px); }
+    .section { padding: 72px 0; }
+    .grid { display: grid; grid-template-columns: 0.72fr 1.28fr; gap: 34px; align-items: start; }
+    .sticky { position: sticky; top: 96px; }
+    h2 { margin: 0; font-size: clamp(28px, 4vw, 44px); line-height: 1.12; letter-spacing: -0.02em; }
+    .sticky p { margin: 14px 0 0; color: var(--muted); }
+    .pipeline { display: grid; gap: 14px; }
+    .node {
+      display: grid;
+      grid-template-columns: 76px 1fr;
+      gap: 18px;
+      padding: 20px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+    }
+    .node code { color: var(--accent); font-family: var(--font-mono); font-size: 12px; }
+    .node h3 { margin: 0 0 8px; font-size: 20px; }
+    .node p { margin: 0; color: var(--muted); }
+    .architecture {
+      display: grid;
+      grid-template-columns: repeat(5, minmax(0, 1fr));
+      gap: 10px;
+      margin-top: 24px;
+    }
+    .block {
+      min-height: 130px;
+      padding: 14px;
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      background: var(--surface);
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+    }
+    .block strong { font-size: 15px; }
+    .block span { color: var(--muted); font: 12px/1.4 var(--font-mono); }
+    .block.accent { border-color: color-mix(in oklch, var(--accent), var(--border) 45%); background: var(--accent-soft); }
+    .table {
+      margin-top: 24px;
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      overflow: hidden;
+      background: var(--surface);
+    }
+    .row { display: grid; grid-template-columns: 1fr 1.3fr 0.8fr; border-bottom: 1px solid var(--border); }
+    .row:last-child { border-bottom: 0; }
+    .cell { padding: 16px; font-size: 14px; }
+    .head .cell { color: var(--muted); font: 700 12px/1 var(--font-mono); text-transform: uppercase; letter-spacing: 0.06em; }
+    .tag { display: inline-flex; min-height: 28px; align-items: center; border-radius: 999px; padding: 0 10px; background: var(--accent-soft); color: var(--accent); font: 700 12px/1 var(--font-mono); }
+    .note { margin-top: 18px; color: var(--muted); font-size: 14px; }
+    .button { min-height: 44px; display: inline-flex; align-items: center; justify-content: center; border-radius: 8px; padding: 10px 16px; background: var(--accent); color: white; font-weight: 650; margin-top: 26px; }
+    footer { padding: 28px 0; border-top: 1px solid var(--border); color: var(--muted); font-size: 14px; }
+    @media (max-width: 900px) {
+      .grid, .architecture { grid-template-columns: 1fr; }
+      .sticky { position: static; }
+      .row { grid-template-columns: 1fr; }
+      .head { display: none; }
+    }
+    @media (max-width: 640px) {
+      .shell { width: min(100% - 28px, var(--max)); }
+      .nav-inner { align-items: flex-start; padding: 12px 0; min-height: auto; }
+      .nav-links { display: none; }
+      .section { padding: 52px 0; }
+      .node { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+  <nav class="nav">
+    <div class="shell nav-inner">
+      <a class="brand" href="index.html">Sign Translator</a>
+      <div class="nav-links">
+        <a href="index.html">首页</a>
+        <a class="active" href="technology.html">技术介绍</a>
+        <a href="demo.html">在线 Demo</a>
+      </div>
+    </div>
+  </nav>
+  <main>
+    <header class="hero">
+      <div class="shell">
+        <p class="eyebrow">model architecture</p>
+        <h1>用 1D-CNN 捕捉局部动作，用 Transformer 理解完整手势序列。</h1>
+        <p class="lead">这个页面面向产品演示而不是论文复刻：它解释系统为什么可以服务不同手语者，以及一次识别请求如何从视觉输入变成可读词条。</p>
+      </div>
+    </header>
+
+    <section class="section">
+      <div class="shell grid">
+        <aside class="sticky">
+          <h2>处理流程</h2>
+          <p>孤立手语翻译更像“短时序分类”问题。前端用五段流程把模型能力讲清楚，同时避免虚构未提供的准确率。</p>
+          <a class="button" href="demo.html">试用 Demo</a>
+        </aside>
+        <div class="pipeline">
+          <article class="node"><code>01</code><div><h3>输入采集</h3><p>用户上传图片、短视频或开启摄像头。系统把输入整理成连续帧，并保留文件状态、来源和处理提示。</p></div></article>
+          <article class="node"><code>02</code><div><h3>关键区域与序列归一化</h3><p>对手部区域、帧长度和动作节奏进行统一整理，减少不同手语者在速度、角度和幅度上的差异。</p></div></article>
+          <article class="node"><code>03</code><div><h3>1D-CNN 局部特征提取</h3><p>沿时间维捕捉短时动作模式，例如手型变化、起止运动和局部动态片段。</p></div></article>
+          <article class="node"><code>04</code><div><h3>Transformer 全局依赖建模</h3><p>通过注意力机制聚合完整动作序列，帮助模型理解前后帧之间的关系，而不只依赖单帧判断。</p></div></article>
+          <article class="node"><code>05</code><div><h3>词条预测与置信度</h3><p>输出最可能的孤立手语词，并提供候选结果、置信度和耗时，便于用户判断结果是否可信。</p></div></article>
+        </div>
+      </div>
+    </section>
+
+    <section class="section">
+      <div class="shell">
+        <h2>模型结构摘要</h2>
+        <div class="architecture" aria-label="模型结构图">
+          <div class="block"><strong>Input frames</strong><span>image / video / camera</span></div>
+          <div class="block"><strong>Sequence prep</strong><span>normalize length</span></div>
+          <div class="block accent"><strong>1D-CNN</strong><span>local temporal features</span></div>
+          <div class="block accent"><strong>Transformer</strong><span>global attention</span></div>
+          <div class="block"><strong>Classifier</strong><span>label + confidence</span></div>
+        </div>
+        <div class="table" aria-label="模块说明表">
+          <div class="row head"><div class="cell">模块</div><div class="cell">作用</div><div class="cell">前端呈现</div></div>
+          <div class="row"><div class="cell">上传与摄像头</div><div class="cell">提供样本输入，形成待识别序列。</div><div class="cell"><span class="tag">input</span></div></div>
+          <div class="row"><div class="cell">时序编码</div><div class="cell">把手势动作转换为模型可处理的特征表示。</div><div class="cell"><span class="tag">encode</span></div></div>
+          <div class="row"><div class="cell">预测输出</div><div class="cell">返回词条、置信度、候选结果和处理耗时。</div><div class="cell"><span class="tag">result</span></div></div>
+        </div>
+        <p class="note">注：未提供真实训练指标，因此页面不虚构准确率；Demo 中的数值用于交互演示，可替换为后端真实返回。</p>
+      </div>
+    </section>
+  </main>
+  <footer><div class="shell">Made by xxxn0em0 · 技术介绍</div></footer>
+</body>
+</html>

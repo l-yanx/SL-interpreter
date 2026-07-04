@@ -102,3 +102,12 @@ def test_health_returns_ok():
     data = response.get_json()
     assert data["status"] == "ok"
     assert "model" in data
+
+
+def test_root_serves_index_page():
+    app = create_app()
+    client = app.test_client()
+    response = client.get("/")
+    assert response.status_code == 200
+    assert "text/html" in response.content_type
+    assert b"<h1>" in response.data

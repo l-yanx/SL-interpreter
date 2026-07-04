@@ -1,7 +1,0 @@
-# S9f - Stronger label smoothing for confidence regularization
-experiment_name: S9f_label_smoothing_0.1
-lambda_signer_loss: 0.1
-dropout: 0.2
-label_smoothing: 0.10
-classifier_type: ordinary_softmax
-weight_decay: 1.0e-4

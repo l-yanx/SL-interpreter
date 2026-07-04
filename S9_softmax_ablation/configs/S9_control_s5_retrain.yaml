@@ -1,7 +1,0 @@
-# S9_control_s5_retrain - Reproduce S5 config in S9 codebase as control
-experiment_name: S9_control_s5_retrain
-lambda_signer_loss: 0.1
-dropout: 0.2
-label_smoothing: 0.0
-classifier_type: ordinary_softmax
-weight_decay: 1.0e-4

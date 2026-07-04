@@ -1,0 +1,6 @@
+metric,value
+n_sequences,31724.0
+raw_mean_frames,39.36325810112218
+raw_median_frames,23.0
+raw_p95_frames,134.0
+target_len_after_resampling,64.0

@@ -21,7 +21,7 @@ python3 -m http.server 5173 -d ui
 服务地址：
 
 ```text
-Frontend: http://localhost:5173/demo.html
+Frontend: http://localhost:5173/index.html
 Backend:  http://localhost:8000
 Health:   http://localhost:8000/api/health
 ```

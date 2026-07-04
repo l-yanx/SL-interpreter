@@ -1,0 +1,496 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <title>基于骨架关键点与域对抗学习的孤立手语词识别系统课程报告</title>
+  <style>
+    body {
+      font-family: "Noto Serif CJK SC", "SimSun", "Times New Roman", serif;
+      font-size: 11pt;
+      line-height: 1.55;
+      color: #111827;
+    }
+    h1, h2, h3 {
+      font-family: "Noto Sans CJK SC", "Microsoft YaHei", Arial, sans-serif;
+      color: #111827;
+    }
+    h1 {
+      text-align: center;
+      font-size: 20pt;
+      margin-top: 18pt;
+      margin-bottom: 8pt;
+    }
+    h2 {
+      font-size: 15pt;
+      border-bottom: 1px solid #9ca3af;
+      padding-bottom: 3pt;
+      margin-top: 18pt;
+    }
+    h3 {
+      font-size: 12.5pt;
+      margin-top: 12pt;
+    }
+    .meta {
+      text-align: center;
+      color: #374151;
+      margin-bottom: 18pt;
+    }
+    .abstract {
+      border: 1px solid #d1d5db;
+      background: #f9fafb;
+      padding: 10pt 12pt;
+      margin: 10pt 0 14pt 0;
+    }
+    .keywords {
+      margin-top: 6pt;
+      font-weight: bold;
+    }
+    table {
+      border-collapse: collapse;
+      width: 100%;
+      margin: 8pt 0 12pt 0;
+      font-size: 9.5pt;
+    }
+    th, td {
+      border: 1px solid #9ca3af;
+      padding: 4pt 5pt;
+      vertical-align: top;
+    }
+    th {
+      background: #eef2f7;
+      font-weight: bold;
+    }
+    .figure {
+      text-align: center;
+      margin: 12pt 0;
+      page-break-inside: avoid;
+    }
+    .figure img {
+      max-width: 92%;
+      height: auto;
+      border: 0;
+    }
+    .caption {
+      font-size: 9.5pt;
+      color: #374151;
+      margin-top: 4pt;
+    }
+    .code {
+      font-family: "Consolas", "Courier New", monospace;
+      font-size: 9pt;
+      background: #f3f4f6;
+      border: 1px solid #d1d5db;
+      padding: 7pt;
+      white-space: pre-wrap;
+      margin: 8pt 0;
+    }
+    .note {
+      background: #fff7ed;
+      border-left: 4px solid #f97316;
+      padding: 7pt 9pt;
+      margin: 8pt 0;
+    }
+    .ref {
+      margin-left: 18pt;
+      text-indent: -18pt;
+      margin-bottom: 5pt;
+    }
+  </style>
+</head>
+<body>
+  <h1>基于骨架关键点与域对抗学习的孤立手语词识别系统课程报告</h1>
+  <div class="meta">
+    课程项目报告<br>
+    项目仓库：<span class="code">/home/lyx/SL_Interpreter</span><br>
+    生成日期：2026-07-03
+  </div>
+
+  <div class="abstract">
+    <b>摘要：</b>
+    本项目实现了一个面向孤立手语词识别的端到端系统。系统以单段手语视频为输入，通过 MediaPipe Holistic 提取人体、双手与面部关键点，经过缺失值感知的时序预处理和肩部锚点空间归一化后，使用 S5 <span class="code">ChannelAttn_GRL</span> 模型输出 Top-k 词汇候选，并通过 Flask API 与 Web 页面提供演示入口。项目以 WLASL 风格的词级美国手语识别任务为研究背景，当前训练集合覆盖 80 个 gloss、21 名 signer、29,636 个过滤后样本，并采用 signer-independent 划分评估跨人泛化能力。
+    <br><br>
+    方法上，项目选择骨架关键点序列作为主要表征，以降低背景、服饰、视频纹理和拍摄条件对模型的影响。核心模型由 1D-CNN 局部时序编码器、Transformer 全局序列编码器、通道注意力模块和梯度反转层（Gradient Reversal Layer, GRL）组成。实验表明，S5 模型在未见 signer 的 test split 上达到 Top-1 72.88%、Top-3 90.42%、Top-5 93.86%，相较 S3 base 的 test Top-1 70.68% 提升 2.20 个百分点，并将 train-val gap 从 18.26 个百分点降低到 13.45 个百分点。进一步的 Top-k 诊断表明，77.4% 的 test Top-1 错误样本已经在 Top-5 中包含正确类别，说明后续主要瓶颈是 hard pair 排序与分类边界，而不是候选表示完全缺失。
+    <div class="keywords">关键词：孤立手语识别；WLASL；MediaPipe Holistic；关键点序列；Transformer；梯度反转；通道注意力；Top-k 分析</div>
+  </div>
+
+  <h2>1. 引言</h2>
+  <p>
+    手语识别（Sign Language Recognition, SLR）旨在将视觉手势映射为词汇、短语或自然语言文本。与普通人体动作识别相比，手语识别更依赖精细手形、手部轨迹、身体姿态、面部表情以及口型等非手动线索。词级手语识别（word-level SLR）通常被视作连续手语翻译前的基础任务：模型需要在有限词表内识别每段视频对应的 gloss。连续手语翻译还需要处理动作边界、语序差异、上下文语言建模和自然语言生成，而本项目聚焦在更可控的孤立词识别阶段。
+  </p>
+  <p>
+    WLASL 数据集推动了大规模词级 ASL 识别研究。Li 等人提出 WLASL 后，研究者可以在上千词汇和多 signer 场景下评估外观模型、姿态模型和时序图卷积模型 [1]。本项目没有直接复现完整 WLASL2000，而是围绕项目已有的 80 类 signer-independent 子集，搭建从数据分析、预处理、模型训练、错误诊断到 API/UI 演示的完整研究原型。与只训练一个分类器不同，该项目更强调系统化闭环：输入视频质量、关键点缺失、时序长度、空间尺度、signer 风格和分类头排序都被显式记录和分析。
+  </p>
+  <p>
+    项目的运行边界如下：
+  </p>
+  <ul>
+    <li>输入是一段包含单个手语词的短视频。</li>
+    <li>输出是 Top-k gloss 候选、置信度和关键点质量指标。</li>
+    <li>当前词表固定为训练时的 80 个 gloss，不能识别开放词汇。</li>
+    <li>评估采用 signer-independent 划分，训练、验证和测试 signer 互斥。</li>
+    <li>系统当前不是连续手语句子翻译器，不处理句法重排和自然语言生成。</li>
+  </ul>
+
+  <div class="figure">
+    <img src="figures/pipeline_overview.png" alt="pipeline">
+    <div class="caption">图1 端到端孤立手语识别流程。系统保留关键点质量信息，并在训练和推理中复用同一套预处理逻辑。</div>
+  </div>
+
+  <h2>2. 项目迭代过程</h2>
+  <p>
+    从 git 历史看，仓库当前可见的提交可以概括为三个主要阶段：第一阶段完成 S1 至 S5 的数据分析、预处理和 signer 对抗模型；第二阶段围绕 S6 至 S9 做 Top-k、hard pair 和分类头优化；第三阶段将 S5 模型接入 V2 Web API 和前端演示。由于工作树中已经删除或折叠了一些历史实验目录，本报告同时参考了 git commit stat、现存代码和历史 agent report。
+  </p>
+
+  <table>
+    <tr>
+      <th>阶段</th>
+      <th>代表提交/材料</th>
+      <th>主要目标</th>
+      <th>关键产出</th>
+      <th>技术结论</th>
+    </tr>
+    <tr>
+      <td>阶段 A：数据分析与基础模型</td>
+      <td><span class="code">114dffe V2.0 S5 添加RSM模块 单流模型</span></td>
+      <td>完成 S1 数据分布分析、S2a 时序预处理、S2b 空间归一化、S3 baseline、S4 GRL、S5 ChannelAttn-GRL。</td>
+      <td>S3/S4/S5 训练脚本、signer-independent split、S2a/S2b 处理管线、S5 最优 checkpoint。</td>
+      <td>基础 CNN-Transformer 已具备较强识别能力，但 signer 风格和 hard pair 是主要泛化风险。</td>
+    </tr>
+    <tr>
+      <td>阶段 B：错误诊断与分类头优化</td>
+      <td><span class="code">27aab93 S9 classifier optimization & parameter test</span></td>
+      <td>系统分析 Top-k 排序、混淆对、embedding 距离和 margin head。</td>
+      <td>S6 Top-k 分析、S7 hard pair 分析、S8a CosFace/ArcFace head-only 实验、S9 softmax ablation。</td>
+      <td>大多数错误是排序问题；CosFace/ArcFace 对 hard pair 有正向信号。</td>
+    </tr>
+    <tr>
+      <td>阶段 C：V2 API 与前端集成</td>
+      <td><span class="code">c63f266 feat: V2 Web API for real S5 inference frontend-backend integration</span></td>
+      <td>把训练好的 S5 模型接入单视频上传、推理和浏览器演示。</td>
+      <td><span class="code">api/app.py</span>、<span class="code">tests/test_api_translate.py</span>、<span class="code">ui/demo.html</span>、集成文档。</td>
+      <td>研究模型转为可交互原型，输出同时包含预测结果和质量诊断。</td>
+    </tr>
+    <tr>
+      <td>阶段 D：仓库整理与报告化</td>
+      <td>当前工作区</td>
+      <td>剔除旧 WLASL300 死代码，保留当前 S5 推理链路，形成课程报告。</td>
+      <td>删除旧 <span class="code">WLASL_repo/</span>、<span class="code">WLASL_training/</span>、<span class="code">MediaPipe_Holistic/</span>、<span class="code">pre_processing/</span>；生成课程报告。</td>
+      <td>当前运行链路集中在 <span class="code">isolated_word_recognition/</span>、<span class="code">inference/</span>、<span class="code">api/</span> 与 <span class="code">ui/</span>。</td>
+    </tr>
+  </table>
+
+  <p>
+    这一迭代过程体现了项目从“研究实验”到“可演示系统”的演进：最初重点在数据质量和模型泛化，随后转向错误诊断与分类边界，最后才进行 API/UI 集成。这样的顺序是合理的，因为如果没有稳定的预处理和模型评估，前端演示只能包装一个不可解释的分类器；而项目当前保留的 quality report、Top-k 候选和 hard pair 分析，使系统在出错时有可追踪的解释路径。
+  </p>
+
+  <h2>3. 相关工作</h2>
+  <h3>3.1 词级手语识别与 WLASL</h3>
+  <p>
+    WLASL 是本项目最强相关的数据与任务参考。该数据集面向 word-level American Sign Language recognition，包含超过 2,000 个词和超过 100 名 signer，并提供 I3D、pose-based 方法和 Pose-TGCN 等基线 [1]。本项目虽然只取 80 个 gloss，但沿用了 WLASL 的核心挑战：不同 signer 的动作风格、速度、幅度、身体比例和拍摄质量会导致明显域偏移。项目采用 signer-independent 划分，正是为了避免模型只记住特定 signer 的动作习惯。
+  </p>
+  <p>
+    早期视频动作识别常使用 I3D 这类 3D 卷积网络学习 RGB 时空特征 [2]。I3D 能直接利用外观信息，但对背景、服饰、摄像机视角和数据规模更敏感。与之相比，骨架/关键点方法牺牲部分纹理细节，换取更轻量的输入和更清晰的几何归纳偏置。Tunga 等人进一步将 GCN 与 BERT/Transformer 式时间建模结合，用姿态序列处理 WLASL 词级识别，说明“空间结构建模 + 时间序列建模”是手语识别中的有效方向 [3]。
+  </p>
+
+  <h3>3.2 MediaPipe 与关键点输入</h3>
+  <p>
+    项目使用 MediaPipe Holistic 提取关键点。MediaPipe 本身是跨平台感知管线框架，强调可复用感知组件、原型到部署的一致性和实时应用 [4]。BlazePose GHUM Holistic 面向单目 RGB 的实时 3D 人体关键点估计，能够同时服务身体、手部和整体姿态跟踪 [5]。这些工作支持本项目以普通视频作为输入，而不依赖深度相机或专用动作捕捉设备。
+  </p>
+  <p>
+    关键点输入也有局限：当手部遮挡、运动模糊、手形朝向不理想时，Holistic 的 hand ROI 可能不稳定。Moryossef 的研究专门讨论了 Holistic hand ROI 对下游手语处理的影响 [6]。因此，本项目没有把缺失关键点简单置零后直接训练，而是保留 <span class="code">valid_mask</span>、<span class="code">observed_support_mask</span> 和 <span class="code">gap_interpolated_mask</span>，将检测质量作为训练和推理诊断的一部分。
+  </p>
+
+  <h3>3.3 序列模型、通道注意力与域对抗</h3>
+  <p>
+    Transformer 通过自注意力机制建模序列中远距离依赖，已成为序列建模的基础架构 [7]。手语词的判别不仅依赖局部动作速度，也依赖整个动作片段中的起止轨迹、手形变化和身体位置。因此，本项目在 1D-CNN 局部编码之后使用 Transformer encoder 聚合全局时序上下文。
+  </p>
+  <p>
+    通道注意力部分参考 Squeeze-and-Excitation Networks 的思想：通过全局描述向量学习每个通道的重要性，实现特征通道重标定 [8]。本项目的 <span class="code">ChannelAttention</span> 是 SE 风格的轻量 MLP gate，仅用于 signer 对抗分支，而不直接门控 gloss 主分支。
+  </p>
+  <p>
+    跨 signer 泛化可以被视为域泛化问题：gloss 是主任务标签，signer identity 是不希望主表示过度依赖的域因素。Ganin 等人提出的 Domain-Adversarial Training 使用 GRL 让特征同时服务主任务并抑制域可分性 [9]。本项目借鉴这一思想，在 CNN pooled feature 后加入 signer classifier，并通过 GRL 反向更新主干，使表示对 signer 信息更不敏感。
+  </p>
+
+  <h2>4. 数据集与预处理</h2>
+  <h3>4.1 数据规模与 signer-independent 划分</h3>
+  <p>
+    当前项目使用固定的 signer-independent 划分。原始样本总数为 31,724，经过低质量过滤后保留 29,636 个样本。训练、验证、测试 signer 两两不重叠，因此验证和测试结果更接近真实部署中的跨人泛化能力，而不是同一 signer 的随机复现能力。
+  </p>
+  <table>
+    <tr><th>Split</th><th>样本数</th><th>Signer 数</th><th>Gloss 数</th><th>说明</th></tr>
+    <tr><td>Train</td><td>24,088</td><td>17</td><td>80</td><td>用于训练 gloss classifier 和 signer adversarial branch。</td></tr>
+    <tr><td>Val</td><td>2,908</td><td>2</td><td>80</td><td>用于 early stopping 和模型选择。</td></tr>
+    <tr><td>Test</td><td>2,640</td><td>2</td><td>80</td><td>用于最终跨 signer 泛化评估。</td></tr>
+  </table>
+
+  <h3>4.2 关键点表示与缺失值处理</h3>
+  <p>
+    训练数据最终保存为 <span class="code">[64, 124, 3]</span> 的关键点序列，并在模型输入时展平为 <span class="code">[64, 372]</span>。124 个关键点来自 MediaPipe 的身体、双手和面部相关 landmark。项目在不同阶段保留了 mask，以避免把检测失败误当成真实坐标。
+  </p>
+  <table>
+    <tr><th>Mask 字段</th><th>语义</th><th>用途</th></tr>
+    <tr><td><span class="code">valid_mask</span></td><td>最终可用于建模的关键点。</td><td>生成 frame mask，控制 masked mean pooling。</td></tr>
+    <tr><td><span class="code">observed_support_mask</span></td><td>由原始检测器观测支持的点。</td><td>区分真实检测与插值补点。</td></tr>
+    <tr><td><span class="code">gap_interpolated_mask</span></td><td>短缺失段插值得到的点。</td><td>记录预处理对缺失的修复范围。</td></tr>
+    <tr><td><span class="code">shoulder_keep_mask</span></td><td>肩部归一化中被保留用于估计锚点的帧。</td><td>评估空间归一化可靠性。</td></tr>
+  </table>
+
+  <div class="figure">
+    <img src="figures/landmark_group_missing_rate.png" alt="missing rate">
+    <div class="caption">图2 landmark group missing rate。手部关键点缺失明显高于 pose/face，是后续质量诊断的重要依据。</div>
+  </div>
+
+  <h3>4.3 S2a：时序预处理</h3>
+  <p>
+    S2a 模块解决不同视频长度、开头等待动作、结尾静止动作和检测短暂丢失的问题。其处理流程包括：裁剪开头和结尾空帧；对短 NaN gap 做线性插值，默认 <span class="code">max_interp_gap=5</span>；根据 motion energy 裁剪低运动片段；将序列重采样到 <span class="code">target_len=64</span>；对剩余非法值填 0，并通过 mask 保留无效事实。
+  </p>
+  <p>
+    这个阶段的关键设计是“不静默把 NaN 当成 0”。如果模型无法区分“检测为 0 的坐标”和“没有检测到的坐标”，它可能学习到错误的空间模式。S2a 的 mask 机制保证后续模型可以使用 frame mask 做池化，也能在 API 输出中报告视频质量。
+  </p>
+
+  <div class="figure">
+    <img src="figures/sequence_duration_before_after_resampling.png" alt="duration">
+    <div class="caption">图3 序列长度重采样前后对比。S2a 将不同长度视频统一到 64 帧，降低 duration 差异对模型的干扰。</div>
+  </div>
+
+  <h3>4.4 S2b：肩部锚点空间归一化</h3>
+  <p>
+    S2b 模块实现 robust shoulder-anchor normalization。其目标是消除 signer 身高、离镜头远近、站位平移和整体尺度差异。处理方式为：使用左右肩关键点估计肩部中心作为平移锚点；使用肩宽估计尺度；通过 MAD 阈值剔除异常肩宽帧；仅对 <span class="code">valid_mask==1</span> 的点执行归一化，无效点保持 <span class="code">[0,0,0]</span>。
+  </p>
+  <p>
+    全量 31,724 个样本中，anchor valid 率和 normalization applied 率均为 100%。归一化后，<span class="code">nn_same_gloss_ratio</span> 从 0.0822 提升到 0.1144，<span class="code">nn_same_signer_ratio</span> 从 0.6874 降低到 0.6258，说明同类 gloss 的局部邻近性提高，同时 signer 风格影响有所减弱。
+  </p>
+
+  <div class="figure">
+    <img src="figures/normalization_comparison_metrics.png" alt="normalization">
+    <div class="caption">图4 肩部锚点归一化指标对比。归一化提升了 same-gloss 邻近性，同时降低了 signer 邻近性。</div>
+  </div>
+
+  <div class="figure">
+    <img src="figures/preprocessed_tsne_by_sign.png" alt="tsne gloss">
+    <div class="caption">图5 预处理后按 gloss 着色的 t-SNE。该图用于辅助观察可分性，最终判断仍以定量指标为准。</div>
+  </div>
+
+  <h2>5. 模型方法</h2>
+  <h3>5.1 S5 ChannelAttn-GRL 总体结构</h3>
+  <p>
+    S5 模型定义在 <span class="code">isolated_word_recognition/src/models.py</span>，配置位于 <span class="code">isolated_word_recognition/configs/s5_channel_attn_grl.yaml</span>。输入为 <span class="code">[B,64,372]</span>，输出包括 gloss logits、signer logits、CNN 输出、Transformer 输出、最终 embedding 和 channel gate。
+  </p>
+
+  <div class="figure">
+    <img src="figures/s5_architecture.png" alt="s5">
+    <div class="caption">图6 S5 ChannelAttn-GRL 模型结构。Gloss 主分支保留完整 CNN 输出，signer 分支使用 channel attention 和 GRL 作为对抗正则。</div>
+  </div>
+
+  <table>
+    <tr><th>模块</th><th>配置</th><th>作用</th><th>设计理由</th></tr>
+    <tr><td>1D-CNN</td><td>channels [128,256,256], kernel size 5</td><td>提取局部时间模式。</td><td>比纯 Transformer 更适合先捕捉短时动作变化。</td></tr>
+    <tr><td>Transformer encoder</td><td>hidden 256, heads 4, layers 2, FFN 512</td><td>建模全局时间依赖。</td><td>手语词通常由完整动作轨迹定义，需整段上下文。</td></tr>
+    <tr><td>Gloss classifier</td><td>Linear(256, 80)</td><td>输出 80 类 gloss logits。</td><td>当前任务是固定词表分类。</td></tr>
+    <tr><td>Channel attention</td><td>SE-style MLP, reduction 4</td><td>为 signer 分支生成通道 gate。</td><td>让 signer 对抗分支选择性关注通道，减少对主任务破坏。</td></tr>
+    <tr><td>GRL signer branch</td><td>Linear(256, 17), lambda 1.0</td><td>抑制训练 signer 信息。</td><td>降低模型对 signer 风格的依赖。</td></tr>
+  </table>
+
+  <h3>5.2 损失函数与训练目标</h3>
+  <p>
+    训练目标可以写为：
+  </p>
+  <div class="code">L = L_gloss + lambda_signer_loss * L_signer</div>
+  <p>
+    其中 <span class="code">lambda_signer_loss=0.1</span>。GRL 在反向传播时将 signer loss 对特征的梯度乘以负系数，使主干特征朝“不利于 signer 分类”的方向更新。该目标希望模型同时满足两个条件：对 gloss 保持判别性，对 signer 降低依赖。
+  </p>
+  <p>
+    项目没有直接对最终 embedding 强行去 signer，而是将 signer adversarial branch 接在 CNN pooled feature 上，且 channel attention 只作用于 signer 分支。这样 gloss 主分支仍使用完整 CNN 输出进入 Transformer，降低对主任务的破坏。
+  </p>
+
+  <h2>6. 实验设置与结果</h2>
+  <h3>6.1 训练设置</h3>
+  <table>
+    <tr><th>参数</th><th>值</th></tr>
+    <tr><td>seed</td><td>42</td></tr>
+    <tr><td>optimizer</td><td>AdamW</td></tr>
+    <tr><td>learning rate</td><td>5e-4</td></tr>
+    <tr><td>weight decay</td><td>1e-4</td></tr>
+    <tr><td>batch size</td><td>64</td></tr>
+    <tr><td>max epochs</td><td>50</td></tr>
+    <tr><td>early stopping</td><td>patience 10，best epoch 16</td></tr>
+    <tr><td>parameter count</td><td>1,909,537</td></tr>
+    <tr><td>num gloss</td><td>80</td></tr>
+    <tr><td>num train signers</td><td>17</td></tr>
+  </table>
+
+  <h3>6.2 S3/S4/S5 对比</h3>
+  <table>
+    <tr><th>模型</th><th>Train Top-1</th><th>Val Top-1</th><th>Test Top-1</th><th>Train-Val gap</th><th>参数量</th></tr>
+    <tr><td>S3 base</td><td>0.9257</td><td>0.7431</td><td>0.7068</td><td>0.1826</td><td>1,876,449</td></tr>
+    <tr><td>S4 CNN-GRL</td><td>0.8897</td><td>0.7211</td><td>0.7140</td><td>0.1685</td><td>1,876,449</td></tr>
+    <tr><td>S5 ChannelAttn-GRL</td><td>0.8766</td><td>0.7421</td><td>0.7288</td><td>0.1345</td><td>1,909,537</td></tr>
+  </table>
+  <p>
+    S5 的 test Top-1 比 S3 base 提升 2.20 个百分点，比 S4 提升 1.48 个百分点；同时 train-val gap 明显降低。这说明通道注意力 signer 分支对跨人泛化有正向作用，且比普通 GRL 更稳定。
+  </p>
+
+  <div class="figure">
+    <img src="figures/model_metrics_comparison.png" alt="metrics">
+    <div class="caption">图7 模型识别率与泛化 gap 对比。S5 在 test Top-1 与泛化 gap 上取得较好平衡。</div>
+  </div>
+
+  <h3>6.3 Top-k 诊断</h3>
+  <table>
+    <tr><th>Split</th><th>Top-1</th><th>Top-3</th><th>Top-5</th><th>Top5-Top1</th></tr>
+    <tr><td>Train</td><td>0.8766</td><td>0.9817</td><td>0.9908</td><td>0.1142</td></tr>
+    <tr><td>Val</td><td>0.7421</td><td>0.9233</td><td>0.9553</td><td>0.2132</td></tr>
+    <tr><td>Test</td><td>0.7288</td><td>0.9042</td><td>0.9386</td><td>0.2098</td></tr>
+  </table>
+  <p>
+    Test split 中共有 716 个 Top-1 错误，其中 554 个样本的正确 gloss 已在 Top-5 中，占 Top-1 错误的 77.4%。这意味着当前系统大多数错误并非“完全不知道正确类”，而是“正确类已进入候选集但排序不够靠前”。
+  </p>
+  <table>
+    <tr><th>True gloss</th><th>Pred gloss</th><th>错误数</th><th>Top-5 含正确类比例</th><th>解释</th></tr>
+    <tr><td>wake</td><td>awake</td><td>23</td><td>1.0000</td><td>语义和动作高度接近，典型 hard pair。</td></tr>
+    <tr><td>mouse</td><td>shhh</td><td>23</td><td>0.9130</td><td>手形/脸部附近动作相似。</td></tr>
+    <tr><td>pen</td><td>pencil</td><td>23</td><td>1.0000</td><td>语义和视觉轨迹均接近。</td></tr>
+    <tr><td>goose</td><td>duck</td><td>21</td><td>1.0000</td><td>同类语义领域，动作轮廓近似。</td></tr>
+    <tr><td>hear</td><td>listen</td><td>19</td><td>1.0000</td><td>语义相近且手部位置接近。</td></tr>
+  </table>
+
+  <h3>6.4 Channel gate 与 signer 信息</h3>
+  <p>
+    S5 的 channel gate 从 epoch 1 的 mean 0.5022 逐渐下降到 best epoch 的 0.0211，最终接近关闭。这一现象说明模型在当前 <span class="code">lambda_signer_loss=0.1</span> 设置下，倾向于通过 gate 抑制 signer 分支输入，而不是强力重构 CNN 特征来去除 signer 信息。
+  </p>
+  <table>
+    <tr><th>表示</th><th>S3 base</th><th>S4 CNN-GRL</th><th>S5 ChannelAttn-GRL</th></tr>
+    <tr><td>CNN pooled signer probe</td><td>0.8212</td><td>0.7443</td><td>0.7765</td></tr>
+    <tr><td>Final embedding signer probe</td><td>0.5052</td><td>0.3661</td><td>0.5036</td></tr>
+  </table>
+  <p>
+    S5 的 CNN 层 signer 信息相较 S3 有轻度减少，但最终 embedding 的 signer 可读性几乎未变。因此，S5 更像是一种保护 gloss 表示的软正则化，而不是彻底的 signer-invariant representation learner。
+  </p>
+
+  <h3>6.5 Margin head 诊断</h3>
+  <p>
+    冻结 S5 embedding 后，项目比较了 Linear、CosFace、ArcFace head。CosFace 和 ArcFace 原本用于人脸识别中的角度/余弦 margin 学习 [10,11]，但它们与本项目的 hard pair 排序问题高度相关。
+  </p>
+  <table>
+    <tr><th>Head</th><th>Test Top-1</th><th>Test Top-3</th><th>Test Top-5</th></tr>
+    <tr><td>S5 original</td><td>0.7288</td><td>0.9042</td><td>0.9386</td></tr>
+    <tr><td>Linear</td><td>0.7227</td><td>0.9068</td><td>0.9367</td></tr>
+    <tr><td>CosFace</td><td>0.7360</td><td>0.9091</td><td>0.9383</td></tr>
+    <tr><td>ArcFace</td><td>0.7314</td><td>0.9152</td><td>0.9451</td></tr>
+  </table>
+  <p>
+    CosFace head-only 将 test Top-1 提升到 0.7360，ArcFace 获得最高 Top-5 0.9451。由于 backbone 冻结，该结果不能代表完整 margin training 的最终上限，但它证明 hard pair 排序问题确实可以通过更强分类边界得到缓解。
+  </p>
+
+  <h2>7. 推理系统与工程实现</h2>
+  <p>
+    项目提供了完整的单视频推理链路：
+  </p>
+  <div class="code">video -> MediaPipe landmarks -> S2a temporal preprocess
+      -> S2b shoulder normalization -> S5 predictor -> JSON result</div>
+  <table>
+    <tr><th>文件</th><th>功能</th><th>当前状态</th></tr>
+    <tr><td><span class="code">inference/mediapipe_extractor.py</span></td><td>从上传视频提取关键点。</td><td>推理链路依赖。</td></tr>
+    <tr><td><span class="code">inference/video_pipeline.py</span></td><td>串联 MediaPipe、S2a、S2b。</td><td>推理链路依赖。</td></tr>
+    <tr><td><span class="code">inference/s5_predictor.py</span></td><td>加载 S5 checkpoint 并输出 Top-k。</td><td>推理链路依赖。</td></tr>
+    <tr><td><span class="code">api/app.py</span></td><td>Flask API，提供 <span class="code">/api/translate</span>。</td><td>V2 集成核心。</td></tr>
+    <tr><td><span class="code">ui/index.html</span>、<span class="code">ui/demo.html</span></td><td>浏览器演示页面。</td><td>用户交互入口。</td></tr>
+  </table>
+  <p>
+    工程实现中最重要的一点是：推理管线复用训练阶段的 S2a/S2b 函数，而不是重写一套近似逻辑。这减少了训练-推理预处理不一致的风险。API 输出不仅包含最终 label 和 confidence，还包含 <span class="code">pose_valid_ratio</span>、<span class="code">left_hand_valid_ratio</span>、<span class="code">right_hand_valid_ratio</span>、<span class="code">low_quality</span> 等质量信息，这使得系统在预测不可靠时可以给出可解释的诊断。
+  </p>
+  <div class="code">{
+  "status": "ok",
+  "label": "hello",
+  "confidence": 0.8731,
+  "candidates": [
+    {"label": "hello", "score": 0.8731}
+  ],
+  "model": "S5_channel_attn_grl",
+  "quality": {
+    "pose_valid_ratio": 0.91,
+    "left_hand_valid_ratio": 0.76,
+    "right_hand_valid_ratio": 0.69,
+    "low_quality": false
+  }
+}</div>
+
+  <h2>8. 仓库整理与死代码处理</h2>
+  <p>
+    报告生成过程中对 WLASL 相关代码进行了检查。当前核心链路没有引用旧 <span class="code">WLASL_repo/</span>、<span class="code">WLASL_training/</span>、<span class="code">MediaPipe_Holistic/</span> 和 <span class="code">pre_processing/</span> 目录。这些目录分别对应官方 WLASL 仓库拷贝、旧 WLASL300 baseline、旧 MediaPipe raw extraction 和旧 WLASL300 landmark preprocessing。由于默认依赖的 <span class="code">data_WLASL300/</span> 目录当前也不存在，它们属于历史脚手架，不属于当前 S5 API/推理系统。
+  </p>
+  <p>
+    清理后保留的核心模块为：<span class="code">isolated_word_recognition/</span>、<span class="code">inference/</span>、<span class="code">api/</span>、<span class="code">ui/</span>、<span class="code">data/S2a_duration/</span>、<span class="code">data/S2b_normalization/</span>。推理/API 相关测试在禁用外部 pytest 插件后通过 12 项，说明清理未破坏当前运行链路。
+  </p>
+
+  <h2>9. 讨论</h2>
+  <h3>9.1 项目优势</h3>
+  <p>
+    第一，项目具有清晰的数据闭环。从原始视频到关键点、从缺失处理到归一化、从训练到 API 推理，所有阶段都保留了质量指标和中间文件，便于诊断错误来源。
+  </p>
+  <p>
+    第二，signer-independent 划分比随机样本划分更严格。由于 val/test signer 未在 train 中出现，模型性能更能反映真实部署中的跨人泛化。
+  </p>
+  <p>
+    第三，Top-k 和 hard pair 分析使后续优化方向更明确。Test Top-5 已达到 93.86%，说明候选覆盖较好；进一步提升 Top-1 的重点应放在排序、margin loss、hard pair mining 或对相似手势的细粒度建模。
+  </p>
+
+  <h3>9.2 主要限制</h3>
+  <p>
+    第一，当前系统是孤立词识别，不是连续手语翻译。它不处理句子级语法、时序分割、词间过渡、非手动语法标记和自然语言生成。
+  </p>
+  <p>
+    第二，词表固定为 80 个 gloss。对于训练集外词汇，模型只能在已知 80 类中给出最相近候选，不能真正识别开放词汇。
+  </p>
+  <p>
+    第三，MediaPipe 检测质量仍是系统上限之一。手部缺失率较高时，模型可能依赖身体/面部或轨迹弱线索，从而加重 hard pair 混淆。
+  </p>
+  <p>
+    第四，S5 的 GRL 分支存在 gate 饱和现象。它提升了 test accuracy，但没有显著降低 final embedding 中的 signer 可读性。若目标是更强的 signer invariance，需要重新设计对抗位置、gate 正则项或使用更稳定的域泛化策略。
+  </p>
+
+  <h3>9.3 后续工作</h3>
+  <ol>
+    <li>Joint margin training：将 CosFace/ArcFace 从 head-only 诊断扩展为 backbone 联合训练。</li>
+    <li>Hard pair mining：针对 wake/awake、pen/pencil、hear/listen 等构造 pair-aware loss。</li>
+    <li>更强的骨架结构建模：引入 GCN/ST-GCN 或手部拓扑约束，显式利用关键点连接关系。</li>
+    <li>质量感知推理：根据 hand valid ratio、low quality flag 调整置信度或提示用户重录。</li>
+    <li>连续手语扩展：加入动作片段检测、CTC/seq2seq 解码和语言模型，逐步从孤立词走向短句识别。</li>
+  </ol>
+
+  <h2>10. 结论</h2>
+  <p>
+    本项目完成了一个结构完整、可训练、可评估、可演示的孤立手语词识别系统。项目以 WLASL 词级识别为任务背景，采用 MediaPipe 关键点输入、缺失感知预处理、肩部空间归一化和 S5 <span class="code">ChannelAttn_GRL</span> 模型，在 signer-independent test split 上取得 72.88% Top-1 和 93.86% Top-5。实验表明，通道注意力 + GRL 能在保护 gloss 表示的同时改善跨人泛化，但其 signer suppression 并不彻底。Top-k 与 hard pair 分析进一步指出，系统下一阶段的核心问题是相似词排序和分类边界，而不是整体候选覆盖能力。
+  </p>
+  <p>
+    从课程项目角度看，该项目的价值不仅在于最终准确率，也在于它覆盖了手语识别系统中的关键工程与研究环节：数据质量分析、时序/空间标准化、模型结构设计、跨 signer 评估、错误诊断、分类头优化和 API/UI 部署。这些环节共同构成了一个可继续迭代的手语识别研究原型。
+  </p>
+
+  <h2>参考文献</h2>
+  <p class="ref">[1] Dongxu Li, Cristian Rodriguez Opazo, Xin Yu, Hongdong Li. <i>Word-level Deep Sign Language Recognition from Video: A New Large-scale Dataset and Methods Comparison</i>. arXiv:1910.11006, 2019. https://arxiv.org/abs/1910.11006</p>
+  <p class="ref">[2] Joao Carreira, Andrew Zisserman. <i>Quo Vadis, Action Recognition? A New Model and the Kinetics Dataset</i>. arXiv:1705.07750, 2017. https://arxiv.org/abs/1705.07750</p>
+  <p class="ref">[3] Anirudh Tunga, Sai Vidyaranya Nuthalapati, Juan Wachs. <i>Pose-based Sign Language Recognition using GCN and BERT</i>. arXiv:2012.00781, 2020. https://arxiv.org/abs/2012.00781</p>
+  <p class="ref">[4] Camillo Lugaresi et al. <i>MediaPipe: A Framework for Building Perception Pipelines</i>. arXiv:1906.08172, 2019. https://arxiv.org/abs/1906.08172</p>
+  <p class="ref">[5] Ivan Grishchenko et al. <i>BlazePose GHUM Holistic: Real-time 3D Human Landmarks and Pose Estimation</i>. arXiv:2206.11678, 2022. https://arxiv.org/abs/2206.11678</p>
+  <p class="ref">[6] Amit Moryossef. <i>Optimizing Hand Region Detection in MediaPipe Holistic Full-Body Pose Estimation to Improve Accuracy and Avoid Downstream Errors</i>. arXiv:2405.03545, 2024. https://arxiv.org/abs/2405.03545</p>
+  <p class="ref">[7] Ashish Vaswani et al. <i>Attention Is All You Need</i>. NeurIPS, 2017. https://papers.nips.cc/paper/7181-attention-is-all-you-need</p>
+  <p class="ref">[8] Jie Hu, Li Shen, Samuel Albanie, Gang Sun, Enhua Wu. <i>Squeeze-and-Excitation Networks</i>. arXiv:1709.01507, 2017. https://arxiv.org/abs/1709.01507</p>
+  <p class="ref">[9] Yaroslav Ganin et al. <i>Domain-Adversarial Training of Neural Networks</i>. arXiv:1505.07818, 2015. https://arxiv.org/abs/1505.07818</p>
+  <p class="ref">[10] Hao Wang et al. <i>CosFace: Large Margin Cosine Loss for Deep Face Recognition</i>. arXiv:1801.09414, 2018. https://arxiv.org/abs/1801.09414</p>
+  <p class="ref">[11] Jiankang Deng et al. <i>ArcFace: Additive Angular Margin Loss for Deep Face Recognition</i>. arXiv:1801.07698, 2018. https://arxiv.org/abs/1801.07698</p>
+
+  <h2>附录：主要文件映射</h2>
+  <table>
+    <tr><th>路径</th><th>说明</th></tr>
+    <tr><td><span class="code">isolated_word_recognition/src/models.py</span></td><td>S5 CNN + Transformer + ChannelAttention + GRL 模型定义。</td></tr>
+    <tr><td><span class="code">isolated_word_recognition/src/dataset.py</span></td><td>S5 训练/评估数据集读取与 label/signer mapping。</td></tr>
+    <tr><td><span class="code">isolated_word_recognition/configs/s5_channel_attn_grl.yaml</span></td><td>S5 训练配置与数据路径。</td></tr>
+    <tr><td><span class="code">isolated_word_recognition/checkpoints/S5_channel_attn_grl_best.pth</span></td><td>当前推理默认 checkpoint。</td></tr>
+    <tr><td><span class="code">inference/video_pipeline.py</span></td><td>单视频到 S5-ready .npz 的推理预处理管线。</td></tr>
+    <tr><td><span class="code">inference/s5_predictor.py</span></td><td>加载 checkpoint，执行 softmax 与 Top-k 输出。</td></tr>
+    <tr><td><span class="code">api/app.py</span></td><td>Flask API，包含健康检查和视频上传推理。</td></tr>
+    <tr><td><span class="code">tests/test_s5_predictor.py</span></td><td>S5 predictor 单元测试。</td></tr>
+    <tr><td><span class="code">tests/test_api_translate.py</span></td><td>API 响应格式与错误处理测试。</td></tr>
+  </table>
+</body>
+</html>

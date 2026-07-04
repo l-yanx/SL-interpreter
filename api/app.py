@@ -1,18 +1,35 @@
 from __future__ import annotations
 
+import sys
 import tempfile
 import time
 from pathlib import Path
 
-from flask import Flask, jsonify, request
+# Ensure project root is on sys.path for inference imports
+_repo_root = Path(__file__).resolve().parent.parent
+if str(_repo_root) not in sys.path:
+    sys.path.insert(0, str(_repo_root))
+
+from flask import Flask, jsonify, request, send_from_directory
 from flask_cors import CORS
 
 ALLOWED_SUFFIXES = {".mp4", ".mov", ".avi", ".mkv", ".webm"}
+UI_DIR = _repo_root / "ui"
 
 
 def create_app() -> Flask:
     app = Flask(__name__)
     CORS(app)
+
+    @app.get("/")
+    def index():
+        return send_from_directory(UI_DIR, "index.html")
+
+    @app.get("/<path:page>")
+    def ui_page(page: str):
+        if page in {"index.html", "demo.html", "technology.html"}:
+            return send_from_directory(UI_DIR, page)
+        return jsonify({"status": "error", "message": "not found"}), 404
 
     @app.get("/api/health")
     def health():
@@ -89,4 +106,4 @@ def create_app() -> Flask:
 app = create_app()
 
 if __name__ == "__main__":
-    app.run(host="0.0.0.0", port=8000, debug=True)
+    app.run(host="0.0.0.0", port=8000, debug=False)
